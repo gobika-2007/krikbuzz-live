@@ -204,7 +204,9 @@ async function simulateOneBall(matchId = 'demo') {
     const ball = bRows[0];
     broadcast(matchId, { type: 'ball', ...ball });
     scoreOverIfComplete(matchId, 1, overNumber).catch(console.error);
-    generateCommentary(ball).catch(() => {});
+    if (ball.is_wicket || ball.runs_batter >= 4) {
+      generateCommentary(ball).catch(() => {});
+    }
     return ball;
   } catch (err) {
     await client.query('ROLLBACK');
@@ -333,15 +335,21 @@ app.post('/api/matches/:id/ask', async (req, res) => {
     [req.params.id]
   );
   const context = { scorecard, batters };
+  const s = scorecard[0] || { runs: 0, wickets: 0, overs: '0.0', runRate: 0 };
+  const fallback = `Score: ${s.runs}/${s.wickets} in ${s.overs} overs (RR: ${s.runRate}). Top scorer: ${batters[0]?.batsman || 'N/A'} (${batters[0]?.runs || 0} runs).`;
 
-  if (!ai) {
-    return res.json({ answer: `Current top scorer: ${batters[0]?.batsman || 'N/A'} (${batters[0]?.runs || 0} runs).` });
+  if (!ai) return res.json({ answer: fallback });
+
+  try {
+    const resp = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: `Answer ONLY using this verified match JSON. Do not invent numbers. If not in JSON, say "I don't have that information in the current match data."\nData: ${JSON.stringify(context)}\nQuestion: ${question}`
+    });
+    res.json({ answer: (resp.text || '').trim() || fallback });
+  } catch (err) {
+    console.error('Ask AI fallback used:', err.message);
+    res.json({ answer: `${fallback} (Live stats — AI quota busy right now)` });
   }
-  const resp = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
-    contents: `Answer ONLY using this verified match JSON. Do not invent numbers. If not in JSON, say "I don't have that information in the current match data."\nData: ${JSON.stringify(context)}\nQuestion: ${question}`
-  });
-  res.json({ answer: (resp.text || '').trim() });
 });
 
 app.post('/api/matches/:id/simulate', requireAuth, requireAdmin, async (req, res) => {
