@@ -21,3 +21,5 @@ Real-time mobile-first cricket match centre with WebSocket replay, over-by-over 
 
 ## AI Usage Log
 Used Gemini for scaffolding architecture/docs, generating non-blocking commentary, chat moderation, and SQL-grounded match Q&A.
+
+> **Note:** The backend is hosted on Render's free tier. If the app hasn't been opened recently, the initial wake-up may take ~30 seconds.

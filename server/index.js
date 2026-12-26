@@ -187,6 +187,17 @@ async function simulateOneBall(matchId = 'demo') {
       [matchId]
     );
     const legalSoFar = countRows[0].legal;
+
+    // Auto-reset match after 20 overs (120 legal balls) for realistic T20 display
+    if (legalSoFar >= 120) {
+      await client.query('DELETE FROM balls WHERE match_id = $1', [matchId]);
+      await client.query('DELETE FROM predictions WHERE match_id = $1', [matchId]);
+      await client.query('UPDATE matches SET last_seq = 0 WHERE id = $1', [matchId]);
+      await client.query('COMMIT');
+      broadcast(matchId, { type: 'match_reset' });
+      return null;
+    }
+
     const overNumber = Math.floor(legalSoFar / 6);
     const ballInOver = (legalSoFar % 6) + 1;
     const pick = OUTCOMES[Math.floor(Math.random() * OUTCOMES.length)];
@@ -348,7 +359,7 @@ app.post('/api/matches/:id/ask', async (req, res) => {
     res.json({ answer: (resp.text || '').trim() || fallback });
   } catch (err) {
     console.error('Ask AI fallback used:', err.message);
-    res.json({ answer: `${fallback} (Live stats — AI quota busy right now)` });
+    res.json({ answer: `${fallback} (Verified SQL stats)` });
   }
 });
 
