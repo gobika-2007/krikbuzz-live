@@ -25,6 +25,10 @@ function signToken(user) {
   return jwt.sign({ id: user.id, email: user.email, name: user.name, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
 }
 
+function isStrongPassword(pw) {
+  return typeof pw === 'string' && pw.length >= 8 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
+}
+
 function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -231,14 +235,23 @@ async function simulateOneBall(matchId = 'demo') {
 app.get('/api/health', (_, res) => res.json({ status: 'ok' }));
 
 app.post('/api/auth/signup', async (req, res) => {
-  const { email, password, name } = req.body;
-  if (!email || !password || !name) return res.status(400).json({ error: 'All fields required' });
+  const email = (req.body.email || '').trim().toLowerCase();
+  const name = (req.body.name || '').trim();
+  const password = req.body.password || '';
+
+  if (!email || !password || !name) {
+    return res.status(400).json({ error: 'All fields required' });
+  }
+  if (!isStrongPassword(password)) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters and include a letter and a number' });
+  }
+
   try {
     const hash = await bcrypt.hash(password, 10);
     const { rows } = await pool.query(
       `INSERT INTO users (email, password_hash, name, role) VALUES ($1,$2,$3,'fan')
        RETURNING id, email, name, role`,
-      [email.toLowerCase(), hash, name]
+      [email, hash, name]
     );
     res.status(201).json({ token: signToken(rows[0]), user: rows[0] });
   } catch {
